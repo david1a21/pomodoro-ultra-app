@@ -1,0 +1,45 @@
+# 构建产物与依赖
+dist/
+node_modules/
+mobile/node_modules/
+mobile/www/
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/capacitor-cordova-android-plugins/
+mobile/android/app/src/main/assets/public/
+mobile/android/app/src/main/assets/capacitor.config.json
+mobile/android/app/src/main/assets/capacitor.plugins.json
+mobile/android/local.properties
+mobile/android/release.keystore
+mobile/android/keystore.properties
+mobile/ios/App/Pods/
+mobile/ios/App/build/
+mobile/ios/App/output/
+mobile/ios/App/DerivedData/
+mobile/ios/App/App/public/
+mobile/ios/App/App/capacitor.config.json
+mobile/ios/App/App/config.xml
+mobile/ios/capacitor-cordova-ios-plugins/
+**/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+.DS_Store
+__pycache__/
+*.log
+# 本地热更新演示源（仅测试用）
+web/upd/
+
+# 密钥、签名与本地环境配置
+*.jks
+*.keystore
+*.p12
+*.key
+keystore.properties
+local.properties
+.env
+.env.*
+!.env.example
+
+# 需按厂商协议单独获取的二进制 SDK
+*.aar

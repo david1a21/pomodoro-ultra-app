@@ -1,0 +1,10 @@
+{
+  "name": "pomoultra",
+  "productName": "专注一下 Ultra",
+  "version": "2.8.0",
+  "description": "专注一下 Ultra · 番茄钟（Electron 桌面壳）",
+  "main": "main.js",
+  "author": "专注一下",
+  "license": "GPL-3.0-only",
+  "private": true
+}

@@ -1,0 +1,21 @@
+{
+  "appId": "com.zhu.ultra.pomodoro",
+  "appName": "专注一下 Ultra",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "backgroundColor": "#f7f4ef",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#f7f4ef",
+    "webContentsDebuggingEnabled": true
+  },
+  "ios": {
+    "backgroundColor": "#f7f4ef",
+    "contentInset": "never"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

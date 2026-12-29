@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 启动/状态栏底色与页面默认奶油底一致，避免顶部出现原生紫色或白边 -->
+    <color name="colorPrimary">#f7f4ef</color>
+    <color name="colorPrimaryDark">#f7f4ef</color>
+    <color name="colorAccent">#ff7a59</color>
+    <color name="boot_bg">#f7f4ef</color>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">专注一下 Ultra</string>
+    <string name="title_activity_main">专注一下 Ultra</string>
+    <string name="package_name">com.zhu.ultra.pomodoro</string>
+    <string name="custom_url_scheme">com.zhu.ultra.pomodoro</string>
+    <string name="widget_desc">桌面小组件：显示当前专注阶段、剩余时间与进度</string>
+    <string name="widget_small_desc">紧凑小号：阶段、倒计时与进度</string>
+    <string name="widget_large_desc">大号：倒计时、每日一言、小伙伴与今日番茄数</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="12dp"
+    android:gravity="center">
+    <TextView android:id="@+id/w_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="专注" android:textSize="11sp" android:textStyle="bold" android:textColor="#C2532F"/>
+    <TextView android:id="@+id/w_time_small" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" android:text="25:00" android:textSize="32sp" android:textStyle="bold"
+        android:textColor="#2B2723" android:fontFamily="monospace"/>
+    <ProgressBar android:id="@+id/w_progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="4dp"
+        android:max="1500" android:progress="0" android:progressTint="#FF7A59" android:progressBackgroundTint="#1A40281A"/>
+    <TextView android:id="@+id/w_state" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="3dp" android:text="点一下打开" android:textSize="10sp" android:textColor="#8D857B"/>
+</LinearLayout>

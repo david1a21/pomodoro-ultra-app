@@ -1,0 +1,10 @@
+{
+  "name": "专注一下 Ultra",
+  "short_name": "专注一下",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f7f4ef",
+  "theme_color": "#f7f4ef",
+  "lang": "zh-CN",
+  "orientation": "portrait"
+}
