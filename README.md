@@ -4,20 +4,29 @@
 
 # 专注一下 Ultra
 
-**本地优先、可热更新、多端同步的番茄钟与学习记录工作台。**
+> 把时间，交给值得的事。  
+> **番茄计时 × 学习统计 × AI 复盘 × 花园伙伴 × 多端同步**，一个有温度的学习工作台。
 
-网页 / Android / iOS / Windows / macOS 同一套前端核心，支持专注计时、休息询问、统计周报、任务标签、白噪音、花园商店、AI 复盘、WebDAV 同步与可选手表联动。
+网页 / Android / iOS / Windows / macOS 共用同一套前端核心；支持结束即记录、休息前询问、周报分享、白噪音、花园商店、自带 Key 的 AI 同桌、WebDAV 云同步与可选手表心率联动。
 
 [![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Android%20%7C%20iOS%20%7C%20Windows%20%7C%20macOS-ff8a3d)]()
-[![Version](https://img.shields.io/badge/web%20version-2.23.19-2ea44f)]()
+[![Version](https://img.shields.io/badge/web-2.23.19-2ea44f)]()
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![Local First](https://img.shields.io/badge/data-local--first-8b5cf6)]()
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)]()
 
 </div>
+
+<p align="center">
+  <img src="docs/screenshots/focus.png" width="300" alt="专注一下 Ultra 专注计时界面">
+</p>
 
 ---
 
 ## 目录
 
+- [项目亮点](#项目亮点)
+- [界面预览](#界面预览)
 - [功能特性](#功能特性)
 - [项目结构](#项目结构)
 - [快速开始](#快速开始)
@@ -27,6 +36,79 @@
 - [手表与运动健康接口](#手表与运动健康接口)
 - [开源说明](#开源说明)
 - [许可证](#许可证)
+
+## ✨ 项目亮点
+
+| | |
+| --- | --- |
+| 🍅 **认真计时，也认真休息** | 绝对时间戳防后台漂移；专注结束立即保存，再询问是否休息，休息时长不混入专注统计。 |
+| 📊 **每一分钟都有痕迹** | 专注、任务勾选、文字复盘分开记录；日历、趋势、周报、里程碑和分享卡片一目了然。 |
+| 🌱 **让坚持有一点陪伴感** | 番茄花园、伙伴宠物、主题商店、白噪音、成就徽章和模拟自习室，让学习反馈不只是冰冷数字。 |
+| 🤖 **自带 Key 的 AI 学习搭子** | 支持复盘、计划、周报和自然语言操作；生成结果持久化，API Key 可端侧加密后随同步数据迁移。 |
+| ☁️ **数据优先留在自己手里** | 支持坚果云 / WebDAV 与可选自建账号服务，按记录 ID 和字段合并，不依赖作者服务器。 |
+| ⌚ **可扩展到手机、桌面和手表** | Capacitor + Electron 多端壳，支持热更新、安卓原生桥、小米穿戴互联和运动心率匹配。 |
+
+## 📸 界面预览
+
+> 以下为演示数据截图，实际界面会随版本持续迭代。
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/focus.png" width="220" alt="专注计时页"><br>
+      <b>专注计时</b><br>
+      <sub>番茄钟、任务意图、每日一言</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/stats.png" width="220" alt="统计分析页"><br>
+      <b>统计分析</b><br>
+      <sub>近 7 日趋势、时段分布、日历</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/garden.png" width="220" alt="番茄花园"><br>
+      <b>番茄花园</b><br>
+      <sub>四季场景、访客图鉴、成长反馈</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/shop.png" width="220" alt="主题商店"><br>
+      <b>主题商店</b><br>
+      <sub>配色、白噪音、圆环、伙伴装扮</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/ai-coach.png" width="220" alt="AI 成长教练"><br>
+      <b>AI 成长教练</b><br>
+      <sub>同桌对话、复盘、计划与周报</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/share.png" width="220" alt="分享工坊"><br>
+      <b>分享工坊</b><br>
+      <sub>多比例成绩单与丰富分享模板</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/pet.png" width="220" alt="伙伴小屋"><br>
+      <b>伙伴小屋</b><br>
+      <sub>宠物成长、互动、成就与设置</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/heart-rate.png" width="220" alt="专注心率记录"><br>
+      <b>心率记录</b><br>
+      <sub>专注区间平均 / 最高 / 最低心率</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/sync.png" width="220" alt="云同步设置"><br>
+      <b>云同步</b><br>
+      <sub>WebDAV 双向合并与版本更新</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/screenshots/desktop.png" width="860" alt="桌面端宽屏布局">
+</p>
 
 ## 功能特性
 
