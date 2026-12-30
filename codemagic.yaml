@@ -10,6 +10,12 @@ workflows:
       vars:
         XCODE_WORKSPACE: mobile/ios/App/App.xcworkspace
         XCODE_SCHEME: App
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: ios-glass-tab-2.23.21
+          include: true
     scripts:
       - name: Install npm dependencies
         script: |
