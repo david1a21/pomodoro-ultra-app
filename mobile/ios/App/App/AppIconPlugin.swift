@@ -148,7 +148,9 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
             )
             bar.isHidden = false
             bar.alpha = 1
-            call.resolve(["ok": true, "height": bar.bounds.height])
+            bar.setNeedsLayout()
+            bar.layoutIfNeeded()
+            call.resolve(["ok": true, "height": max(bar.bounds.height, 58)])
         }
     }
 
@@ -339,13 +341,15 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
         let bar = PomoGlassTabBar(frame: .zero)
         bar.translatesAutoresizingMaskIntoConstraints = false
         webView.addSubview(bar)
+        let height = bar.heightAnchor.constraint(equalToConstant: 64)
+        height.priority = UILayoutPriority(900)
         NSLayoutConstraint.activate([
             bar.centerXAnchor.constraint(equalTo: webView.centerXAnchor),
             bar.bottomAnchor.constraint(equalTo: webView.safeAreaLayoutGuide.bottomAnchor, constant: -10),
             bar.widthAnchor.constraint(lessThanOrEqualToConstant: 520),
             bar.leadingAnchor.constraint(greaterThanOrEqualTo: webView.leadingAnchor, constant: 12),
             bar.trailingAnchor.constraint(lessThanOrEqualTo: webView.trailingAnchor, constant: -12),
-            bar.heightAnchor.constraint(equalToConstant: 64)
+            height
         ])
         let leading = bar.leadingAnchor.constraint(equalTo: webView.leadingAnchor, constant: 12)
         leading.priority = UILayoutPriority(900)
@@ -959,58 +963,33 @@ private final class PomoGlassToast: UIView {
     }
 }
 
-private final class PomoGlassTabBar: UIView {
+private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
     var onSelect: ((String) -> Void)?
 
-    private let effectView: UIVisualEffectView
-    private let stack = UIStackView()
-    private var itemIds: [String] = []
-    private var itemButtons: [PomoGlassTabButton] = []
-    private var selectedId: String?
-    private var accentColor: UIColor = .systemBlue
-    private var onAccentColor: UIColor = .white
-    private var textColor: UIColor = .label
-    private var mutedColor: UIColor = .secondaryLabel
+    private var tabIds: [String] = []
+    private var menuIds = Set<String>()
+    private var structureSignature = ""
+    private var selectedTabId: String?
 
     override init(frame: CGRect) {
-        let effect: UIVisualEffect
-        if #available(iOS 26.0, *) {
-            let glass = UIGlassEffect(style: .regular)
-            glass.isInteractive = false
-            effect = glass
-        } else {
-            effect = UIBlurEffect(style: .systemChromeMaterial)
-        }
-        effectView = UIVisualEffectView(effect: effect)
         super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        itemPositioning = .fill
+        itemSpacing = 2
+        delegate = self
 
-        backgroundColor = .clear
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.18
-        layer.shadowRadius = 18
-        layer.shadowOffset = CGSize(width: 0, height: 10)
-
-        effectView.translatesAutoresizingMaskIntoConstraints = false
-        PomoGlassShape.apply(effectView, radius: 28)
-        addSubview(effectView)
-
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.axis = .horizontal
-        stack.distribution = .fillEqually
-        stack.alignment = .fill
-        stack.spacing = 2
-        effectView.contentView.addSubview(stack)
-
-        NSLayoutConstraint.activate([
-            effectView.topAnchor.constraint(equalTo: topAnchor),
-            effectView.bottomAnchor.constraint(equalTo: bottomAnchor),
-            effectView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            effectView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stack.topAnchor.constraint(equalTo: effectView.contentView.topAnchor, constant: 7),
-            stack.bottomAnchor.constraint(equalTo: effectView.contentView.bottomAnchor, constant: -7),
-            stack.leadingAnchor.constraint(equalTo: effectView.contentView.leadingAnchor, constant: 7),
-            stack.trailingAnchor.constraint(equalTo: effectView.contentView.trailingAnchor, constant: -7)
-        ])
+        // iOS 26 上不设置自定义背景、描边和阴影：
+        // 系统 UITabBar 会自动呈现悬浮 Liquid Glass，并为选中项生成原生折射透镜。
+        if #unavailable(iOS 26.0) {
+            let appearance = UITabBarAppearance()
+            appearance.configureWithTransparentBackground()
+            appearance.backgroundEffect = UIBlurEffect(style: .systemChromeMaterial)
+            appearance.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.72)
+            standardAppearance = appearance
+            if #available(iOS 15.0, *) {
+                scrollEdgeAppearance = appearance
+            }
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -1018,58 +997,76 @@ private final class PomoGlassTabBar: UIView {
     func apply(items: [[String: Any]], selectedId: String?, dark: Bool,
                accent: String?, onAccent: String?, text: String?, muted: String?) {
         overrideUserInterfaceStyle = dark ? .dark : .light
+        tintColor = PomoGlassColor.parse(accent) ?? .systemBlue
+        unselectedItemTintColor = PomoGlassColor.parse(muted)
+            ?? UIColor.label.withAlphaComponent(0.52)
+        selectedTabId = selectedId
+
         let ids = items.compactMap { $0["id"] as? String }
-        if ids != itemIds || itemButtons.count != items.count {
-            itemIds = ids
-            itemButtons.forEach { $0.removeFromSuperview() }
-            itemButtons.removeAll()
-            items.forEach { _ in
-                let button = PomoGlassTabButton()
-                // 使用系统 UIControl 的点按交互，不再使用自绘长按滑动切换。
-                button.isUserInteractionEnabled = true
-                button.addTarget(self, action: #selector(tabTapped(_:)), for: .touchUpInside)
-                stack.addArrangedSubview(button)
-                itemButtons.append(button)
+        menuIds.removeAll()
+        for item in items {
+            if let id = item["id"] as? String,
+               let menu = item["menu"] as? [[String: Any]],
+               !menu.isEmpty {
+                menuIds.insert(id)
             }
         }
-
-        self.selectedId = selectedId
-        self.accentColor = PomoGlassColor.parse(accent) ?? UIColor.systemBlue
-        self.onAccentColor = PomoGlassColor.parse(onAccent) ?? .white
-        self.textColor = PomoGlassColor.parse(text) ?? .label
-        self.mutedColor = PomoGlassColor.parse(muted) ?? .secondaryLabel
-        renderButtons(items: items)
-    }
-
-    private func renderButtons(items: [[String: Any]]) {
-        for (index, item) in items.enumerated() where index < itemButtons.count {
+        let signature = items.map { item in
             let id = item["id"] as? String ?? ""
-            let icon = item["icon"] as? String ?? ""
             let label = item["label"] as? String ?? ""
-            let selected = (item["selected"] as? Bool) ?? (id == selectedId)
-            let button = itemButtons[index]
-            button.onMenuAction = { [weak self] actionId in
-                UISelectionFeedbackGenerator().selectionChanged()
-                self?.onSelect?(actionId)
+            let icon = item["icon"] as? String ?? ""
+            let menuCount = (item["menu"] as? [[String: Any]])?.count ?? 0
+            return "\(id)|\(label)|\(icon)|\(menuCount)"
+        }.joined(separator: ";")
+
+        if ids != tabIds || signature != structureSignature || self.items?.count != items.count {
+            tabIds = ids
+            structureSignature = signature
+
+            let tabItems: [UITabBarItem] = items.enumerated().compactMap { index, raw in
+                guard let id = raw["id"] as? String else { return nil }
+                let title = raw["label"] as? String ?? id
+                let image = PomoGlassImage.emoji(raw["icon"] as? String, pointSize: 22)?
+                    .withRenderingMode(.alwaysOriginal)
+                let tabItem = UITabBarItem(title: title, image: image, tag: index)
+                tabItem.imageInsets = UIEdgeInsets(top: 1, left: 0, bottom: -1, right: 0)
+                return tabItem
             }
-            button.configure(
-                id: id,
-                icon: icon,
-                title: label,
-                selected: selected,
-                menu: item["menu"] as? [[String: Any]],
-                accent: accentColor,
-                onAccent: onAccentColor,
-                text: textColor,
-                muted: mutedColor
-            )
+            setItems(tabItems, animated: false)
+        }
+
+        var selectedIndex = ids.firstIndex(of: selectedId ?? "")
+        for (index, raw) in items.enumerated() where raw["selected"] as? Bool == true {
+            selectedIndex = index
+            break
+        }
+
+        if let selectedIndex, let tabItems = self.items,
+           selectedIndex >= 0, selectedIndex < tabItems.count,
+           selectedItem != tabItems[selectedIndex] {
+            selectedItem = tabItems[selectedIndex]
         }
     }
 
-    @objc private func tabTapped(_ sender: PomoGlassTabButton) {
-        if #available(iOS 14.0, *), sender.menu != nil { return }
-        guard let id = sender.itemId else { return }
+    func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
+        guard item.tag >= 0, item.tag < tabIds.count else { return }
+        let id = tabIds[item.tag]
         UISelectionFeedbackGenerator().selectionChanged()
+
+        if menuIds.contains(id) {
+            // “更多”只负责唤起菜单，不应在菜单关闭后留下一个不属于当前页面的选中态。
+            onSelect?(id)
+            let restoreIndex = tabIds.firstIndex(of: selectedTabId ?? "")
+            if let restoreIndex, let tabItems = self.items,
+               restoreIndex >= 0, restoreIndex < tabItems.count {
+                DispatchQueue.main.async { [weak self] in
+                    self?.selectedItem = tabItems[restoreIndex]
+                }
+            }
+            return
+        }
+
+        selectedTabId = id
         onSelect?(id)
     }
 }
