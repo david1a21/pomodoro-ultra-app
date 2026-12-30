@@ -140,6 +140,9 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
             bar.onMenuRequest = { [weak self] sourceId, menu in
                 self?.presentTabMenu(sourceId: sourceId, menu: menu)
             }
+            bar.onMenuAction = { [weak self] id in
+                self?.notifyListeners("tabSelect", data: ["id": id])
+            }
             bar.apply(
                 items: call.getArray("items") as? [[String: Any]] ?? [],
                 selectedId: call.getString("selected"),
@@ -1000,18 +1003,26 @@ private final class PomoGlassToast: UIView {
 private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
     var onSelect: ((String) -> Void)?
     var onMenuRequest: ((String, [[String: Any]]) -> Void)?
+    var onMenuAction: ((String) -> Void)?
 
+    private let nativeMenuButton = UIButton(type: .custom)
     private var tabIds: [String] = []
     private var menuIds = Set<String>()
     private var menusById: [String: [[String: Any]]] = [:]
     private var structureSignature = ""
     private var selectedTabId: String?
+    private var menuTabId: String?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
         itemPositioning = .automatic
         delegate = self
+
+        nativeMenuButton.backgroundColor = .clear
+        nativeMenuButton.isHidden = true
+        nativeMenuButton.accessibilityLabel = "更多"
+        addSubview(nativeMenuButton)
 
         // iOS 26 上不设置自定义背景、描边和阴影：
         // 系统 UITabBar 会自动呈现悬浮 Liquid Glass，并为选中项生成原生折射透镜。
@@ -1082,6 +1093,88 @@ private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
            selectedItem != tabItems[selectedIndex] {
             selectedItem = tabItems[selectedIndex]
         }
+
+        menuTabId = ids.first(where: { menuIds.contains($0) })
+        configureNativeMenu()
+        setNeedsLayout()
+        layoutIfNeeded()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        positionNativeMenuButton()
+    }
+
+    private func configureNativeMenu() {
+        guard #available(iOS 14.0, *),
+              let menuId = menuTabId,
+              let rawItems = menusById[menuId],
+              !rawItems.isEmpty else {
+            nativeMenuButton.isHidden = true
+            nativeMenuButton.menu = nil
+            return
+        }
+
+        let actions: [UIAction] = rawItems.compactMap { raw in
+            guard let id = raw["id"] as? String, !id.isEmpty,
+                  let title = raw["title"] as? String, !title.isEmpty else { return nil }
+
+            let image: UIImage?
+            if let emoji = raw["emoji"] as? String, !emoji.isEmpty {
+                image = PomoGlassImage.emoji(emoji, pointSize: 20)
+            } else if let symbol = raw["symbol"] as? String, !symbol.isEmpty {
+                image = UIImage(systemName: symbol)?
+                    .withConfiguration(UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
+            } else {
+                image = nil
+            }
+
+            return UIAction(title: title, image: image) { [weak self] _ in
+                UISelectionFeedbackGenerator().selectionChanged()
+                self?.onMenuAction?(id)
+            }
+        }
+
+        guard !actions.isEmpty else {
+            nativeMenuButton.isHidden = true
+            nativeMenuButton.menu = nil
+            return
+        }
+
+        nativeMenuButton.showsMenuAsPrimaryAction = true
+        nativeMenuButton.menu = UIMenu(title: "", children: actions)
+        nativeMenuButton.accessibilityLabel = "更多功能"
+        nativeMenuButton.isHidden = false
+        positionNativeMenuButton()
+    }
+
+    private func positionNativeMenuButton() {
+        guard !nativeMenuButton.isHidden,
+              let menuId = menuTabId,
+              let menuIndex = tabIds.firstIndex(of: menuId) else { return }
+
+        let controls = tabControlViews()
+        let targetControl: UIView?
+        if menuIndex < controls.count {
+            targetControl = controls[menuIndex]
+        } else {
+            // 信息架构固定为「更多」在最右；iOS 26 私有层级变化时用最右侧控件兜底。
+            targetControl = controls.max(by: { $0.frame.midX < $1.frame.midX })
+        }
+
+        if let targetControl {
+            nativeMenuButton.frame = convert(targetControl.bounds, from: targetControl)
+        } else {
+            let count = max(tabIds.count, 1)
+            let width = bounds.width / CGFloat(count)
+            nativeMenuButton.frame = CGRect(
+                x: width * CGFloat(menuIndex),
+                y: 0,
+                width: width,
+                height: bounds.height
+            )
+        }
+        bringSubviewToFront(nativeMenuButton)
     }
 
     func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
@@ -1132,7 +1225,8 @@ private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
 
     private func tabControlViews() -> [UIView] {
         func isTabControl(_ view: UIView) -> Bool {
-            view is UIControl
+            view !== nativeMenuButton
+                && view is UIControl
                 && view.bounds.width >= 44
                 && view.bounds.height >= 28
                 && view.alpha > 0.05
