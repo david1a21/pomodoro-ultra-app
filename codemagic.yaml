@@ -1,0 +1,82 @@
+workflows:
+  ios_unsigned:
+    name: iOS Unsigned IPA
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      node: 20
+      xcode: 26.2
+      cocoapods: default
+      vars:
+        XCODE_WORKSPACE: mobile/ios/App/App.xcworkspace
+        XCODE_SCHEME: App
+    scripts:
+      - name: Install npm dependencies
+        script: |
+          set -euo pipefail
+          cd mobile
+          npm ci
+
+      - name: Sync web assets and Capacitor iOS project
+        script: |
+          set -euo pipefail
+          cd mobile
+          mkdir -p www
+          rsync -a --delete --exclude upd ../web/ www/
+          npx cap sync ios
+
+      - name: Install CocoaPods dependencies
+        script: |
+          set -euo pipefail
+          cd mobile/ios/App
+          pod install
+
+      - name: Archive iOS app without code signing
+        script: |
+          set -euo pipefail
+          cd mobile/ios/App
+          ARCHIVE_PATH="$CM_BUILD_DIR/App.xcarchive"
+          BUILD_LOG="$CM_BUILD_DIR/xcodebuild.log"
+          rm -rf "$ARCHIVE_PATH"
+          set +e
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$ARCHIVE_PATH" \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            > "$BUILD_LOG" 2>&1
+          STATUS=$?
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            tail -n 180 "$BUILD_LOG"
+            exit "$STATUS"
+          fi
+          tail -n 8 "$BUILD_LOG"
+          ls -la "$ARCHIVE_PATH/Products/Applications"
+
+      - name: Package unsigned IPA
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          VER="$(python3 -c "import json; print(json.load(open('web/assets/payload/version.json'))['version'])")"
+          ARCHIVE_PATH="$CM_BUILD_DIR/App.xcarchive"
+          APP_PATH="$ARCHIVE_PATH/Products/Applications/App.app"
+          if [ ! -d "$APP_PATH" ]; then
+            APP_PATH="$(find "$ARCHIVE_PATH/Products/Applications" -maxdepth 1 -name '*.app' | head -1)"
+          fi
+          test -d "$APP_PATH"
+          rm -rf Payload out
+          mkdir -p Payload out
+          cp -R "$APP_PATH" Payload/
+          zip -qry "out/PomodoroUltra-${VER}-unsigned.ipa" Payload
+          ls -lh out
+    artifacts:
+      - out/*.ipa
+      - xcodebuild.log
