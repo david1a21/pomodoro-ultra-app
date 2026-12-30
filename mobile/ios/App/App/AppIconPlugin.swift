@@ -1229,22 +1229,17 @@ private final class PomoTabMenuViewController: UITableViewController {
         let cell = UITableViewCell(style: .default, reuseIdentifier: "PomoTabMenuItem")
         let item = items[indexPath.row]
 
-        var content = cell.defaultContentConfiguration()
-        content.text = item.title
-        content.textProperties.font = .systemFont(ofSize: 17, weight: .semibold)
-        content.textProperties.color = .label
+        cell.textLabel?.text = item.title
+        cell.textLabel?.font = .systemFont(ofSize: 17, weight: .semibold)
+        cell.textLabel?.textColor = .label
 
         if let emoji = item.emoji, !emoji.isEmpty {
-            content.image = PomoGlassImage.emoji(emoji, pointSize: 21)
+            cell.imageView?.image = PomoGlassImage.emoji(emoji, pointSize: 21)
         } else if let symbol = item.symbol, !symbol.isEmpty {
-            content.image = UIImage(systemName: symbol)?
+            cell.imageView?.image = UIImage(systemName: symbol)?
                 .withConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
         }
-        content.imageProperties.reservedLayoutSize = CGSize(width: 30, height: 30)
-        content.imageProperties.maximumSize = CGSize(width: 28, height: 28)
-        content.imageToTextPadding = 12
 
-        cell.contentConfiguration = content
         cell.selectionStyle = .default
         return cell
     }
