@@ -5704,6 +5704,7 @@ function goView(k,opts){
   try{ if(typeof updateAmbScene==='function') updateAmbScene(); }catch(e){}
   window.scrollTo({top:0,behavior:'instant'});
 }
+window.__pomoGoView=goView;
 function download(name,text,type){
   const b=new Blob([text],{type:type||'text/plain;charset=utf-8'}),u=URL.createObjectURL(b);
   const a=document.createElement('a'); a.href=u; a.download=name; a.click();
@@ -16625,6 +16626,14 @@ try{
         P.addListener('tabSelect', function(ev){
           const id=ev && ev.id;
           if(!id) return;
+          if(id==='study' || id==='garden' || id==='shop'){
+            try{
+              if(typeof window.__pomoGoView==='function'){
+                window.__pomoGoView(id);
+                return;
+              }
+            }catch(e){}
+          }
           if(id==='more'){
             try{
               if(typeof window.__pomoOpenMoreTabs==='function'){

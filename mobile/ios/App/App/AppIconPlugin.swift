@@ -137,6 +137,9 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
             bar.onSelect = { [weak self] id in
                 self?.notifyListeners("tabSelect", data: ["id": id])
             }
+            bar.onMenuRequest = { [weak self] _, menu in
+                self?.presentTabMenu(menu)
+            }
             bar.apply(
                 items: call.getArray("items") as? [[String: Any]] ?? [],
                 selectedId: call.getString("selected"),
@@ -334,6 +337,32 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
             presenter.present(nav, animated: true)
             call.resolve(["ok": true])
         }
+    }
+
+    private func presentTabMenu(_ menu: [[String: Any]]) {
+        guard let presenter = bridge?.viewController, !menu.isEmpty else { return }
+
+        let alert = UIAlertController(title: "更多功能", message: nil, preferredStyle: .actionSheet)
+        for rawItem in menu {
+            guard let id = rawItem["id"] as? String, !id.isEmpty else { continue }
+            let title = (rawItem["title"] as? String) ?? id
+            let action = UIAlertAction(title: title, style: .default) { [weak self] _ in
+                UISelectionFeedbackGenerator().selectionChanged()
+                self?.notifyListeners("tabSelect", data: ["id": id])
+            }
+            alert.addAction(action)
+        }
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+
+        if let popover = alert.popoverPresentationController {
+            let sourceView: UIView = glassTabBar ?? bridge?.webView ?? presenter.view
+            popover.sourceView = sourceView
+            popover.sourceRect = CGRect(x: sourceView.bounds.midX,
+                                        y: max(sourceView.bounds.minY + 4, 4),
+                                        width: 0,
+                                        height: 0)
+        }
+        presenter.present(alert, animated: true)
     }
 
     private func ensureTabBar(in webView: WKWebView) -> PomoGlassTabBar {
@@ -970,9 +999,11 @@ private final class PomoGlassToast: UIView {
 
 private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
     var onSelect: ((String) -> Void)?
+    var onMenuRequest: ((String, [[String: Any]]) -> Void)?
 
     private var tabIds: [String] = []
     private var menuIds = Set<String>()
+    private var menusById: [String: [[String: Any]]] = [:]
     private var structureSignature = ""
     private var selectedTabId: String?
 
@@ -1008,11 +1039,13 @@ private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
 
         let ids = items.compactMap { $0["id"] as? String }
         menuIds.removeAll()
+        menusById.removeAll()
         for item in items {
             if let id = item["id"] as? String,
                let menu = item["menu"] as? [[String: Any]],
                !menu.isEmpty {
                 menuIds.insert(id)
+                menusById[id] = menu
             }
         }
         let signature = items.map { item in
@@ -1057,8 +1090,9 @@ private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
         UISelectionFeedbackGenerator().selectionChanged()
 
         if menuIds.contains(id) {
-            // “更多”只负责唤起菜单，不应在菜单关闭后留下一个不属于当前页面的选中态。
-            onSelect?(id)
+            // 系统独立 UITabBar 没有公开的点按下拉菜单 API；用 UIKit action sheet
+            // 承接原生「更多」入口，避免回退成 Web 弹层。菜单关闭后恢复当前真实页面选中态。
+            onMenuRequest?(id, menusById[id] ?? [])
             let restoreIndex = tabIds.firstIndex(of: selectedTabId ?? "")
             if let restoreIndex, let tabItems = self.items,
                restoreIndex >= 0, restoreIndex < tabItems.count {
