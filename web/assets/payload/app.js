@@ -9555,6 +9555,7 @@ function openHeaderMoreMenu(){
   }
 }
 window.__pomoOpenHeaderMore=openHeaderMoreMenu;
+window.__pomoOpenMoreTabs=openMoreTabs;
 function ensureTabMoreGroup(){
   const bar=$('#tabbar');
   if(!bar) return;
@@ -16624,7 +16625,16 @@ try{
         P.addListener('tabSelect', function(ev){
           const id=ev && ev.id;
           if(!id) return;
-          const btn=bar() && bar().querySelector('.tab[data-view="'+id+'"]');
+          if(id==='more'){
+            try{
+              if(typeof window.__pomoOpenMoreTabs==='function'){
+                window.__pomoOpenMoreTabs();
+                return;
+              }
+            }catch(e){}
+          }
+          const safeId=String(id).replace(/\\/g,'\\\\').replace(/"/g,'\\"');
+          const btn=bar() && bar().querySelector('.tab[data-view="'+safeId+'"]');
           if(btn) btn.click();
         });
         P.addListener('headerAction', function(ev){

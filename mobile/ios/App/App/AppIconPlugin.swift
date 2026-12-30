@@ -341,22 +341,27 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
         let bar = PomoGlassTabBar(frame: .zero)
         bar.translatesAutoresizingMaskIntoConstraints = false
         webView.addSubview(bar)
-        let height = bar.heightAnchor.constraint(equalToConstant: 64)
-        height.priority = UILayoutPriority(900)
+        bar.setContentHuggingPriority(.required, for: .vertical)
+        bar.setContentCompressionResistancePriority(.required, for: .vertical)
+
+        // iOS 26 的 UITabBar 会在自身 bounds 内绘制悬浮玻璃胶囊。
+        // 这里必须给系统栏完整宽度，不能再手动叠加 12pt 边距、520pt 宽度和固定 64pt 高度，
+        // 否则系统胶囊会被二次缩进并与内部图标度量冲突。
+        let bottomAnchor: NSLayoutYAxisAnchor
+        let bottomConstant: CGFloat
+        if #available(iOS 26.0, *) {
+            bottomAnchor = webView.safeAreaLayoutGuide.bottomAnchor
+            bottomConstant = -6
+        } else {
+            bottomAnchor = webView.bottomAnchor
+            bottomConstant = 0
+        }
+
         NSLayoutConstraint.activate([
-            bar.centerXAnchor.constraint(equalTo: webView.centerXAnchor),
-            bar.bottomAnchor.constraint(equalTo: webView.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            bar.widthAnchor.constraint(lessThanOrEqualToConstant: 520),
-            bar.leadingAnchor.constraint(greaterThanOrEqualTo: webView.leadingAnchor, constant: 12),
-            bar.trailingAnchor.constraint(lessThanOrEqualTo: webView.trailingAnchor, constant: -12),
-            height
+            bar.leadingAnchor.constraint(equalTo: webView.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
+            bar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: bottomConstant)
         ])
-        let leading = bar.leadingAnchor.constraint(equalTo: webView.leadingAnchor, constant: 12)
-        leading.priority = UILayoutPriority(900)
-        leading.isActive = true
-        let trailing = bar.trailingAnchor.constraint(equalTo: webView.trailingAnchor, constant: -12)
-        trailing.priority = UILayoutPriority(900)
-        trailing.isActive = true
         glassTabBar = bar
         return bar
     }
@@ -974,8 +979,7 @@ private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
     override init(frame: CGRect) {
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
-        itemPositioning = .fill
-        itemSpacing = 2
+        itemPositioning = .automatic
         delegate = self
 
         // iOS 26 上不设置自定义背景、描边和阴影：
@@ -1026,10 +1030,9 @@ private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
             let tabItems: [UITabBarItem] = items.enumerated().compactMap { index, raw in
                 guard let id = raw["id"] as? String else { return nil }
                 let title = raw["label"] as? String ?? id
-                let image = PomoGlassImage.emoji(raw["icon"] as? String, pointSize: 22)?
+                let image = PomoGlassImage.emoji(raw["icon"] as? String, pointSize: 21)?
                     .withRenderingMode(.alwaysOriginal)
                 let tabItem = UITabBarItem(title: title, image: image, tag: index)
-                tabItem.imageInsets = UIEdgeInsets(top: 1, left: 0, bottom: -1, right: 0)
                 return tabItem
             }
             setItems(tabItems, animated: false)
