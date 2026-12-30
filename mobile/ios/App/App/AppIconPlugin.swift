@@ -137,8 +137,8 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
             bar.onSelect = { [weak self] id in
                 self?.notifyListeners("tabSelect", data: ["id": id])
             }
-            bar.onMenuRequest = { [weak self] _, menu in
-                self?.presentTabMenu(menu)
+            bar.onMenuRequest = { [weak self] sourceId, menu in
+                self?.presentTabMenu(sourceId: sourceId, menu: menu)
             }
             bar.apply(
                 items: call.getArray("items") as? [[String: Any]] ?? [],
@@ -339,30 +339,30 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private func presentTabMenu(_ menu: [[String: Any]]) {
+    private func presentTabMenu(sourceId: String, menu: [[String: Any]]) {
         guard let presenter = bridge?.viewController, !menu.isEmpty else { return }
 
-        let alert = UIAlertController(title: "更多功能", message: nil, preferredStyle: .actionSheet)
-        for rawItem in menu {
-            guard let id = rawItem["id"] as? String, !id.isEmpty else { continue }
-            let title = (rawItem["title"] as? String) ?? id
-            let action = UIAlertAction(title: title, style: .default) { [weak self] _ in
-                UISelectionFeedbackGenerator().selectionChanged()
-                self?.notifyListeners("tabSelect", data: ["id": id])
-            }
-            alert.addAction(action)
+        let sheet = PomoTabMenuViewController(items: menu)
+        sheet.onSelect = { [weak self] id in
+            UISelectionFeedbackGenerator().selectionChanged()
+            self?.notifyListeners("tabSelect", data: ["id": id])
         }
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        sheet.modalPresentationStyle = .popover
 
-        if let popover = alert.popoverPresentationController {
-            let sourceView: UIView = glassTabBar ?? bridge?.webView ?? presenter.view
-            popover.sourceView = sourceView
-            popover.sourceRect = CGRect(x: sourceView.bounds.midX,
-                                        y: max(sourceView.bounds.minY + 4, 4),
-                                        width: 0,
-                                        height: 0)
+        if let popover = sheet.popoverPresentationController {
+            let fallbackRect = CGRect(
+                x: presenter.view.bounds.midX,
+                y: presenter.view.bounds.maxY - 84,
+                width: 0,
+                height: 0
+            )
+            popover.sourceView = glassTabBar ?? presenter.view
+            popover.sourceRect = glassTabBar?.menuAnchorRect(forId: sourceId) ?? fallbackRect
+            popover.permittedArrowDirections = [.down]
+            popover.delegate = PomoTabMenuPopoverDelegate.shared
         }
-        presenter.present(alert, animated: true)
+
+        presenter.present(sheet, animated: true)
     }
 
     private func ensureTabBar(in webView: WKWebView) -> PomoGlassTabBar {
@@ -1105,6 +1105,155 @@ private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
 
         selectedTabId = id
         onSelect?(id)
+    }
+
+    func menuAnchorRect(forId targetId: String) -> CGRect {
+        layoutIfNeeded()
+
+        guard let targetIndex = tabIds.firstIndex(of: targetId) else {
+            return CGRect(x: bounds.midX, y: 0, width: 0, height: bounds.height)
+        }
+
+        let controls = tabControlViews()
+        if targetIndex < controls.count {
+            let control = controls[targetIndex]
+            return convert(control.bounds, from: control)
+        }
+
+        let count = max(tabIds.count, 1)
+        let itemWidth = bounds.width / CGFloat(count)
+        return CGRect(
+            x: itemWidth * (CGFloat(targetIndex) + 0.5),
+            y: 0,
+            width: 0,
+            height: bounds.height
+        )
+    }
+
+    private func tabControlViews() -> [UIView] {
+        func isTabControl(_ view: UIView) -> Bool {
+            view is UIControl
+                && view.bounds.width >= 44
+                && view.bounds.height >= 28
+                && view.alpha > 0.05
+                && !view.isHidden
+        }
+
+        let direct = subviews.filter(isTabControl)
+        if direct.count >= tabIds.count {
+            return direct.sorted { $0.frame.minX < $1.frame.minX }
+        }
+
+        var recursive: [UIView] = []
+        func walk(_ view: UIView) {
+            for child in view.subviews {
+                if isTabControl(child) { recursive.append(child) }
+                walk(child)
+            }
+        }
+        walk(self)
+        return recursive.sorted {
+            convert($0.frame, to: self).minX < convert($1.frame, to: self).minX
+        }
+    }
+}
+
+private final class PomoTabMenuPopoverDelegate: NSObject, UIPopoverPresentationControllerDelegate {
+    static let shared = PomoTabMenuPopoverDelegate()
+
+    func adaptivePresentationStyle(
+        for controller: UIPresentationController,
+        traitCollection: UITraitCollection
+    ) -> UIModalPresentationStyle {
+        .none
+    }
+}
+
+private final class PomoTabMenuViewController: UITableViewController {
+    struct Item {
+        let id: String
+        let title: String
+        let emoji: String?
+        let symbol: String?
+    }
+
+    var onSelect: ((String) -> Void)?
+    private let items: [Item]
+
+    init(items rawItems: [[String: Any]]) {
+        items = rawItems.compactMap { raw in
+            guard let id = raw["id"] as? String, !id.isEmpty,
+                  let title = raw["title"] as? String, !title.isEmpty else { return nil }
+            return Item(
+                id: id,
+                title: title,
+                emoji: raw["emoji"] as? String,
+                symbol: raw["symbol"] as? String
+            )
+        }
+        super.init(style: .insetGrouped)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        tableView.isScrollEnabled = false
+        tableView.backgroundColor = .clear
+        tableView.rowHeight = 54
+        tableView.sectionHeaderHeight = 10
+        tableView.sectionFooterHeight = 0
+        preferredContentSize = CGSize(width: 252, height: 224)
+
+        let header = UILabel(frame: CGRect(x: 0, y: 0, width: 252, height: 42))
+        header.text = "更多功能"
+        header.textAlignment = .center
+        header.font = .systemFont(ofSize: 15, weight: .semibold)
+        header.textColor = .secondaryLabel
+        tableView.tableHeaderView = header
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        let height = tableView.contentSize.height
+        if height > 0 {
+            preferredContentSize = CGSize(width: 252, height: height)
+        }
+    }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        items.count
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell(style: .default, reuseIdentifier: "PomoTabMenuItem")
+        let item = items[indexPath.row]
+
+        var content = cell.defaultContentConfiguration()
+        content.text = item.title
+        content.textProperties.font = .systemFont(ofSize: 17, weight: .semibold)
+        content.textProperties.color = .label
+
+        if let emoji = item.emoji, !emoji.isEmpty {
+            content.image = PomoGlassImage.emoji(emoji, pointSize: 21)
+        } else if let symbol = item.symbol, !symbol.isEmpty {
+            content.image = UIImage(systemName: symbol)?
+                .withConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
+        }
+        content.imageProperties.reservedLayoutSize = CGSize(width: 30, height: 30)
+        content.imageProperties.maximumSize = CGSize(width: 28, height: 28)
+        content.imageToTextPadding = 12
+
+        cell.contentConfiguration = content
+        cell.selectionStyle = .default
+        return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        let id = items[indexPath.row].id
+        dismiss(animated: true) { [weak self] in
+            self?.onSelect?(id)
+        }
     }
 }
 
