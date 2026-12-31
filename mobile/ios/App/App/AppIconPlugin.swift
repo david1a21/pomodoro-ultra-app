@@ -1106,11 +1106,15 @@ private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
     }
 
     private func configureNativeMenu() {
-        if #unavailable(iOS 14.0) {
+        if #available(iOS 14.0, *) {
+            configureNativeMenuIOS14()
+        } else {
             nativeMenuButton.isHidden = true
-            return
         }
+    }
 
+    @available(iOS 14.0, *)
+    private func configureNativeMenuIOS14() {
         guard let menuId = menuTabId,
               let rawItems = menusById[menuId],
               !rawItems.isEmpty else {
