@@ -1145,7 +1145,6 @@ private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
         // 不覆盖系统 UITabBar 的点击区域。「更多」由 tabBar(_:didSelect:)
         // 直接弹出系统 ActionSheet，避免透明按钮坐标与 iOS 26 私有层级不一致。
         nativeMenuButton.isHidden = true
-        nativeMenuButton.menu = nil
     }
 
     @available(iOS 14.0, *)
