@@ -112,7 +112,6 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
     private weak var glassToast: PomoGlassToast?
     private weak var glassHeader: PomoGlassHeader?
     private var glassSwitches: [String: PomoNativeSwitch] = [:]
-    private var menuProxyButton: UIButton?
 
     @objc func support(_ call: CAPPluginCall) {
         let hasGlass: Bool = {
@@ -157,11 +156,6 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
             bar.alpha = 1
             bar.setNeedsLayout()
             bar.layoutIfNeeded()
-            self.installMenuProxy(
-                items: call.getArray("items") as? [[String: Any]] ?? [],
-                bar: bar,
-                webView: webView
-            )
             call.resolve(["ok": true, "height": max(bar.bounds.height, 58)])
         }
     }
@@ -176,13 +170,10 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["ok": true])
                 return
             }
-            self?.menuProxyButton?.isHidden = true
             UIView.animate(withDuration: 0.18, animations: {
                 bar.alpha = 0
             }, completion: { _ in
                 bar.isHidden = true
-                self?.menuProxyButton?.removeFromSuperview()
-                self?.menuProxyButton = nil
             })
             call.resolve(["ok": true])
         }
@@ -351,97 +342,32 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private func installMenuProxy(items: [[String: Any]], bar: PomoGlassTabBar, webView: WKWebView) {
-        guard #available(iOS 14.0, *) else {
-            menuProxyButton?.removeFromSuperview()
-            menuProxyButton = nil
-            return
-        }
-
-        guard let menuItem = items.first(where: { raw in
-            guard let menu = raw["menu"] as? [[String: Any]] else { return false }
-            return !menu.isEmpty
-        }),
-        let menuId = menuItem["id"] as? String,
-        let rawMenu = menuItem["menu"] as? [[String: Any]] else {
-            menuProxyButton?.removeFromSuperview()
-            menuProxyButton = nil
-            return
-        }
-
-        let button = menuProxyButton ?? UIButton(type: .custom)
-        if menuProxyButton == nil {
-            button.backgroundColor = .clear
-            button.isAccessibilityElement = true
-            menuProxyButton = button
-        }
-
-        let actions: [UIAction] = rawMenu.compactMap { raw in
-            guard let id = raw["id"] as? String, !id.isEmpty,
-                  let title = raw["title"] as? String, !title.isEmpty else { return nil }
-
-            let image: UIImage?
-            if let emoji = raw["emoji"] as? String, !emoji.isEmpty {
-                image = PomoGlassImage.emoji(emoji, pointSize: 20)
-            } else if let symbol = raw["symbol"] as? String, !symbol.isEmpty {
-                image = UIImage(systemName: symbol)?
-                    .withConfiguration(UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
-            } else {
-                image = nil
-            }
-
-            return UIAction(title: title, image: image) { [weak self] _ in
-                UISelectionFeedbackGenerator().selectionChanged()
-                self?.notifyListeners("tabSelect", data: ["id": id])
-            }
-        }
-
-        guard !actions.isEmpty else {
-            button.removeFromSuperview()
-            menuProxyButton = nil
-            return
-        }
-
-        button.accessibilityLabel = "更多功能"
-        button.showsMenuAsPrimaryAction = true
-        button.menu = UIMenu(title: "", children: actions)
-
-        if button.superview !== webView.window {
-            button.removeFromSuperview()
-            webView.window?.addSubview(button)
-        }
-        button.isHidden = false
-        if let window = webView.window {
-            window.bringSubviewToFront(button)
-        }
-
-        DispatchQueue.main.async { [weak self, weak bar, weak button] in
-            guard let self, let bar, let button, bar.window != nil else { return }
-            let anchor = bar.menuAnchorRect(forId: menuId)
-            let windowRect = bar.convert(anchor, to: nil).insetBy(dx: -12, dy: -10)
-            self.menuProxyButton?.frame = windowRect
-            button.frame = windowRect
-        }
-    }
-
     private func presentTabMenu(sourceId: String, menu: [[String: Any]]) {
-        guard let presenter = bridge?.viewController, !menu.isEmpty else { return }
+        guard let root = bridge?.viewController, !menu.isEmpty else { return }
 
+        // 不再覆盖/猜测 UITabBar 私有按钮坐标。iPhone 上直接使用系统 ActionSheet，
+        // 由系统从底部呈现；只有 iPad popover 才需要 sourceView/sourceRect。
+        let presenter = topViewController(from: root) ?? root
         let alert = UIAlertController(title: "更多功能", message: nil, preferredStyle: .actionSheet)
+        alert.view.tintColor = PomoGlassColor.parse("#F2A65A")
 
-        for rawItem in menu {
+        let order = ["study": 0, "garden": 1, "shop": 2]
+        let sortedMenu = menu.sorted { lhs, rhs in
+            let li = order[lhs["id"] as? String ?? ""] ?? 99
+            let ri = order[rhs["id"] as? String ?? ""] ?? 99
+            return li < ri
+        }
+
+        for rawItem in sortedMenu {
             guard let id = rawItem["id"] as? String, !id.isEmpty else { continue }
-            let title = (rawItem["title"] as? String) ?? id
+            let rawTitle = (rawItem["title"] as? String) ?? id
+            let emoji = (rawItem["emoji"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let title = emoji.isEmpty ? rawTitle : "\(emoji)  \(rawTitle)"
+
             let action = UIAlertAction(title: title, style: .default) { [weak self] _ in
                 UISelectionFeedbackGenerator().selectionChanged()
                 self?.notifyListeners("tabSelect", data: ["id": id])
-            }
-
-            if let emoji = rawItem["emoji"] as? String, !emoji.isEmpty,
-               let image = PomoGlassImage.emoji(emoji, pointSize: 20)?
-                .withRenderingMode(.alwaysOriginal),
-               action.responds(to: Selector(("setImage:"))) {
-                action.setValue(image, forKey: "image")
             }
             alert.addAction(action)
         }
@@ -463,6 +389,19 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         presenter.present(alert, animated: true)
+    }
+
+    private func topViewController(from controller: UIViewController) -> UIViewController? {
+        if let presented = controller.presentedViewController {
+            return topViewController(from: presented)
+        }
+        if let nav = controller as? UINavigationController, let visible = nav.visibleViewController {
+            return topViewController(from: visible)
+        }
+        if let tab = controller as? UITabBarController, let selected = tab.selectedViewController {
+            return topViewController(from: selected)
+        }
+        return controller
     }
 
     private func ensureTabBar(in webView: WKWebView) -> PomoGlassTabBar {
@@ -1203,11 +1142,10 @@ private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
     }
 
     private func configureNativeMenu() {
-        if #available(iOS 14.0, *) {
-            configureNativeMenuIOS14()
-        } else {
-            nativeMenuButton.isHidden = true
-        }
+        // 不覆盖系统 UITabBar 的点击区域。「更多」由 tabBar(_:didSelect:)
+        // 直接弹出系统 ActionSheet，避免透明按钮坐标与 iOS 26 私有层级不一致。
+        nativeMenuButton.isHidden = true
+        nativeMenuButton.menu = nil
     }
 
     @available(iOS 14.0, *)
