@@ -385,17 +385,11 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
         bar.setContentCompressionResistancePriority(.required, for: .vertical)
 
         // iOS 26 的 UITabBar 会在自身 bounds 内绘制悬浮玻璃胶囊。
-        // 这里必须给系统栏完整宽度，不能再手动叠加 12pt 边距、520pt 宽度和固定 64pt 高度，
-        // 否则系统胶囊会被二次缩进并与内部图标度量冲突。
-        let bottomAnchor: NSLayoutYAxisAnchor
-        let bottomConstant: CGFloat
-        if #available(iOS 26.0, *) {
-            bottomAnchor = webView.safeAreaLayoutGuide.bottomAnchor
-            bottomConstant = -6
-        } else {
-            bottomAnchor = webView.bottomAnchor
-            bottomConstant = 0
-        }
+        // 必须贴齐 WKWebView 底部，让系统栏自己处理 Home 指示条安全区；
+        // 再约束到 safeArea 会与 UITabBar 内部底部 inset 叠加，把玻璃胶囊整体抬高。
+        // 同时不能手动叠加 12pt 边距、520pt 宽度和固定高度，避免与系统图标度量冲突。
+        let bottomAnchor = webView.bottomAnchor
+        let bottomConstant: CGFloat = 0
 
         NSLayoutConstraint.activate([
             bar.leadingAnchor.constraint(equalTo: webView.leadingAnchor),
