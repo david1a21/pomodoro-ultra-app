@@ -345,12 +345,6 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
     private func presentTabMenu(sourceId: String, menu: [[String: Any]]) {
         guard let root = bridge?.viewController, !menu.isEmpty else { return }
 
-        // 不再覆盖/猜测 UITabBar 私有按钮坐标。iPhone 上直接使用系统 ActionSheet，
-        // 由系统从底部呈现；只有 iPad popover 才需要 sourceView/sourceRect。
-        let presenter = topViewController(from: root) ?? root
-        let alert = UIAlertController(title: "更多功能", message: nil, preferredStyle: .actionSheet)
-        alert.view.tintColor = PomoGlassColor.parse("#F2A65A")
-
         let order = ["study": 0, "garden": 1, "shop": 2]
         let sortedMenu = menu.sorted { lhs, rhs in
             let li = order[lhs["id"] as? String ?? ""] ?? 99
@@ -358,37 +352,16 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
             return li < ri
         }
 
-        for rawItem in sortedMenu {
-            guard let id = rawItem["id"] as? String, !id.isEmpty else { continue }
-            let rawTitle = (rawItem["title"] as? String) ?? id
-            let emoji = (rawItem["emoji"] as? String)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let title = emoji.isEmpty ? rawTitle : "\(emoji)  \(rawTitle)"
-
-            let action = UIAlertAction(title: title, style: .default) { [weak self] _ in
-                UISelectionFeedbackGenerator().selectionChanged()
-                self?.notifyListeners("tabSelect", data: ["id": id])
-            }
-            alert.addAction(action)
+        let sheet = PomoGlassMenuViewController(items: sortedMenu)
+        sheet.onSelect = { [weak self] id in
+            UISelectionFeedbackGenerator().selectionChanged()
+            self?.notifyListeners("tabSelect", data: ["id": id])
         }
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        sheet.modalPresentationStyle = .overFullScreen
+        sheet.modalTransitionStyle = .crossDissolve
 
-        if let popover = alert.popoverPresentationController {
-            let sourceView: UIView = glassTabBar ?? presenter.view
-            popover.sourceView = sourceView
-            if let bar = glassTabBar, !sourceId.isEmpty {
-                popover.sourceRect = bar.menuAnchorRect(forId: sourceId)
-            } else {
-                popover.sourceRect = CGRect(
-                    x: sourceView.bounds.midX,
-                    y: sourceView.bounds.maxY - 84,
-                    width: 0,
-                    height: 0
-                )
-            }
-        }
-
-        presenter.present(alert, animated: true)
+        let presenter = topViewController(from: root) ?? root
+        presenter.present(sheet, animated: true)
     }
 
     private func topViewController(from controller: UIViewController) -> UIViewController? {
@@ -472,6 +445,190 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
         header.heightConstraint = height
         glassHeader = header
         return header
+    }
+}
+
+private final class PomoGlassMenuViewController: UIViewController {
+    struct Item {
+        let id: String
+        let title: String
+        let emoji: String
+    }
+
+    var onSelect: ((String) -> Void)?
+
+    private let items: [Item]
+    private let dimButton = UIButton(type: .custom)
+    private let cardView = UIView()
+    private let effectView: UIVisualEffectView
+    private let titleLabel = UILabel()
+    private let stackView = UIStackView()
+
+    init(items rawItems: [[String: Any]]) {
+        items = rawItems.compactMap { raw in
+            guard let id = raw["id"] as? String, !id.isEmpty else { return nil }
+            let title = (raw["title"] as? String) ?? id
+            let emoji = (raw["emoji"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return Item(id: id, title: title, emoji: emoji)
+        }
+
+        if #available(iOS 26.0, *) {
+            let glass = UIGlassEffect(style: .regular)
+            glass.isInteractive = true
+            effectView = UIVisualEffectView(effect: glass)
+        } else {
+            effectView = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterialDark))
+        }
+
+        super.init(nibName: nil, bundle: nil)
+        overrideUserInterfaceStyle = .dark
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+
+        dimButton.translatesAutoresizingMaskIntoConstraints = false
+        dimButton.backgroundColor = UIColor.black.withAlphaComponent(0.24)
+        dimButton.addTarget(self, action: #selector(dismissSelf), for: .touchUpInside)
+        view.addSubview(dimButton)
+
+        cardView.translatesAutoresizingMaskIntoConstraints = false
+        cardView.backgroundColor = .clear
+        cardView.layer.shadowColor = UIColor.black.cgColor
+        cardView.layer.shadowOpacity = 0.28
+        cardView.layer.shadowRadius = 24
+        cardView.layer.shadowOffset = CGSize(width: 0, height: 12)
+        view.addSubview(cardView)
+
+        effectView.translatesAutoresizingMaskIntoConstraints = false
+        PomoGlassShape.apply(effectView, radius: 30)
+        cardView.addSubview(effectView)
+
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.text = "更多功能"
+        titleLabel.textColor = UIColor.white.withAlphaComponent(0.72)
+        titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        titleLabel.textAlignment = .center
+        effectView.contentView.addSubview(titleLabel)
+
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+        stackView.axis = .vertical
+        stackView.spacing = 10
+        stackView.alignment = .fill
+        stackView.distribution = .fill
+        effectView.contentView.addSubview(stackView)
+
+        for (index, item) in items.enumerated() {
+            stackView.addArrangedSubview(makeRow(item: item, index: index))
+        }
+
+        let cancelButton = UIButton(type: .custom)
+        cancelButton.translatesAutoresizingMaskIntoConstraints = false
+        cancelButton.heightAnchor.constraint(equalToConstant: 50).isActive = true
+        cancelButton.layer.cornerRadius = 18
+        cancelButton.backgroundColor = UIColor.white.withAlphaComponent(0.08)
+        cancelButton.setTitle("取消", for: .normal)
+        cancelButton.setTitleColor(UIColor.white.withAlphaComponent(0.82), for: .normal)
+        cancelButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .semibold)
+        cancelButton.addTarget(self, action: #selector(dismissSelf), for: .touchUpInside)
+        stackView.addArrangedSubview(cancelButton)
+
+        let width = cardView.widthAnchor.constraint(equalToConstant: min(view.bounds.width - 28, 420))
+        width.priority = .required
+        NSLayoutConstraint.activate([
+            dimButton.topAnchor.constraint(equalTo: view.topAnchor),
+            dimButton.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            dimButton.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            dimButton.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            cardView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            cardView.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 14),
+            cardView.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -14),
+            cardView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
+            width,
+
+            effectView.topAnchor.constraint(equalTo: cardView.topAnchor),
+            effectView.leadingAnchor.constraint(equalTo: cardView.leadingAnchor),
+            effectView.trailingAnchor.constraint(equalTo: cardView.trailingAnchor),
+            effectView.bottomAnchor.constraint(equalTo: cardView.bottomAnchor),
+
+            titleLabel.topAnchor.constraint(equalTo: effectView.contentView.topAnchor, constant: 18),
+            titleLabel.leadingAnchor.constraint(equalTo: effectView.contentView.leadingAnchor, constant: 20),
+            titleLabel.trailingAnchor.constraint(equalTo: effectView.contentView.trailingAnchor, constant: -20),
+
+            stackView.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 16),
+            stackView.leadingAnchor.constraint(equalTo: effectView.contentView.leadingAnchor, constant: 14),
+            stackView.trailingAnchor.constraint(equalTo: effectView.contentView.trailingAnchor, constant: -14),
+            stackView.bottomAnchor.constraint(equalTo: effectView.contentView.bottomAnchor, constant: -14)
+        ])
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        cardView.transform = CGAffineTransform(translationX: 0, y: cardView.bounds.height + 28)
+        UIView.animate(
+            withDuration: 0.38,
+            delay: 0,
+            usingSpringWithDamping: 0.88,
+            initialSpringVelocity: 0.35,
+            options: [.curveEaseOut, .allowUserInteraction]
+        ) {
+            self.cardView.transform = .identity
+        }
+    }
+
+    private func makeRow(item: Item, index: Int) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.heightAnchor.constraint(equalToConstant: 58).isActive = true
+        button.layer.cornerRadius = 20
+        button.backgroundColor = UIColor.white.withAlphaComponent(0.09)
+        button.tag = index
+        button.addTarget(self, action: #selector(rowTapped(_:)), for: .touchUpInside)
+
+        let emojiLabel = UILabel()
+        emojiLabel.translatesAutoresizingMaskIntoConstraints = false
+        emojiLabel.text = item.emoji
+        emojiLabel.font = .systemFont(ofSize: 25)
+        emojiLabel.textAlignment = .center
+
+        let titleLabel = UILabel()
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.text = item.title
+        titleLabel.textColor = .white
+        titleLabel.font = .systemFont(ofSize: 19, weight: .semibold)
+
+        button.addSubview(emojiLabel)
+        button.addSubview(titleLabel)
+        NSLayoutConstraint.activate([
+            emojiLabel.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 22),
+            emojiLabel.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+            emojiLabel.widthAnchor.constraint(equalToConstant: 34),
+
+            titleLabel.leadingAnchor.constraint(equalTo: emojiLabel.trailingAnchor, constant: 14),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: button.trailingAnchor, constant: -18),
+            titleLabel.centerYAnchor.constraint(equalTo: button.centerYAnchor)
+        ])
+        return button
+    }
+
+    @objc private func rowTapped(_ sender: UIButton) {
+        guard sender.tag >= 0, sender.tag < items.count else {
+            dismissSelf()
+            return
+        }
+        let id = items[sender.tag].id
+        dismiss(animated: true) { [weak self] in
+            self?.onSelect?(id)
+        }
+    }
+
+    @objc private func dismissSelf() {
+        dismiss(animated: true)
     }
 }
 
