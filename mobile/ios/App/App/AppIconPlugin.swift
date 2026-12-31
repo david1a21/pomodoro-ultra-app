@@ -112,6 +112,7 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
     private weak var glassToast: PomoGlassToast?
     private weak var glassHeader: PomoGlassHeader?
     private var glassSwitches: [String: PomoNativeSwitch] = [:]
+    private var menuProxyButton: UIButton?
 
     @objc func support(_ call: CAPPluginCall) {
         let hasGlass: Bool = {
@@ -156,6 +157,11 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
             bar.alpha = 1
             bar.setNeedsLayout()
             bar.layoutIfNeeded()
+            self.installMenuProxy(
+                items: call.getArray("items") as? [[String: Any]] ?? [],
+                bar: bar,
+                webView: webView
+            )
             call.resolve(["ok": true, "height": max(bar.bounds.height, 58)])
         }
     }
@@ -170,10 +176,13 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["ok": true])
                 return
             }
+            self.menuProxyButton?.isHidden = true
             UIView.animate(withDuration: 0.18, animations: {
                 bar.alpha = 0
             }, completion: { _ in
                 bar.isHidden = true
+                self.menuProxyButton?.removeFromSuperview()
+                self.menuProxyButton = nil
             })
             call.resolve(["ok": true])
         }
@@ -342,30 +351,118 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    private func installMenuProxy(items: [[String: Any]], bar: PomoGlassTabBar, webView: WKWebView) {
+        guard #available(iOS 14.0, *) else {
+            menuProxyButton?.removeFromSuperview()
+            menuProxyButton = nil
+            return
+        }
+
+        guard let menuItem = items.first(where: { raw in
+            guard let menu = raw["menu"] as? [[String: Any]] else { return false }
+            return !menu.isEmpty
+        }),
+        let menuId = menuItem["id"] as? String,
+        let rawMenu = menuItem["menu"] as? [[String: Any]] else {
+            menuProxyButton?.removeFromSuperview()
+            menuProxyButton = nil
+            return
+        }
+
+        let button = menuProxyButton ?? UIButton(type: .custom)
+        if menuProxyButton == nil {
+            button.backgroundColor = .clear
+            button.isAccessibilityElement = true
+            menuProxyButton = button
+        }
+
+        let actions: [UIAction] = rawMenu.compactMap { raw in
+            guard let id = raw["id"] as? String, !id.isEmpty,
+                  let title = raw["title"] as? String, !title.isEmpty else { return nil }
+
+            let image: UIImage?
+            if let emoji = raw["emoji"] as? String, !emoji.isEmpty {
+                image = PomoGlassImage.emoji(emoji, pointSize: 20)
+            } else if let symbol = raw["symbol"] as? String, !symbol.isEmpty {
+                image = UIImage(systemName: symbol)?
+                    .withConfiguration(UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
+            } else {
+                image = nil
+            }
+
+            return UIAction(title: title, image: image) { [weak self] _ in
+                UISelectionFeedbackGenerator().selectionChanged()
+                self?.notifyListeners("tabSelect", data: ["id": id])
+            }
+        }
+
+        guard !actions.isEmpty else {
+            button.removeFromSuperview()
+            menuProxyButton = nil
+            return
+        }
+
+        button.accessibilityLabel = "更多功能"
+        button.showsMenuAsPrimaryAction = true
+        button.menu = UIMenu(title: "", children: actions)
+
+        if button.superview !== webView.window {
+            button.removeFromSuperview()
+            webView.window?.addSubview(button)
+        }
+        button.isHidden = false
+        if let window = webView.window {
+            window.bringSubviewToFront(button)
+        }
+
+        DispatchQueue.main.async { [weak self, weak bar, weak button] in
+            guard let self, let bar, let button, bar.window != nil else { return }
+            let anchor = bar.menuAnchorRect(forId: menuId)
+            let windowRect = bar.convert(anchor, to: nil).insetBy(dx: -12, dy: -10)
+            self.menuProxyButton?.frame = windowRect
+            button.frame = windowRect
+        }
+    }
+
     private func presentTabMenu(sourceId: String, menu: [[String: Any]]) {
         guard let presenter = bridge?.viewController, !menu.isEmpty else { return }
 
-        let sheet = PomoTabMenuViewController(items: menu)
-        sheet.onSelect = { [weak self] id in
-            UISelectionFeedbackGenerator().selectionChanged()
-            self?.notifyListeners("tabSelect", data: ["id": id])
-        }
-        sheet.modalPresentationStyle = .popover
+        let alert = UIAlertController(title: "更多功能", message: nil, preferredStyle: .actionSheet)
 
-        if let popover = sheet.popoverPresentationController {
-            let fallbackRect = CGRect(
-                x: presenter.view.bounds.midX,
-                y: presenter.view.bounds.maxY - 84,
-                width: 0,
-                height: 0
-            )
-            popover.sourceView = glassTabBar ?? presenter.view
-            popover.sourceRect = glassTabBar?.menuAnchorRect(forId: sourceId) ?? fallbackRect
-            popover.permittedArrowDirections = [.down]
-            popover.delegate = PomoTabMenuPopoverDelegate.shared
+        for rawItem in menu {
+            guard let id = rawItem["id"] as? String, !id.isEmpty else { continue }
+            let title = (rawItem["title"] as? String) ?? id
+            let action = UIAlertAction(title: title, style: .default) { [weak self] _ in
+                UISelectionFeedbackGenerator().selectionChanged()
+                self?.notifyListeners("tabSelect", data: ["id": id])
+            }
+
+            if let emoji = rawItem["emoji"] as? String, !emoji.isEmpty,
+               let image = PomoGlassImage.emoji(emoji, pointSize: 20)?
+                .withRenderingMode(.alwaysOriginal),
+               action.responds(to: Selector(("setImage:"))) {
+                action.setValue(image, forKey: "image")
+            }
+            alert.addAction(action)
+        }
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+
+        if let popover = alert.popoverPresentationController {
+            let sourceView: UIView = glassTabBar ?? presenter.view
+            popover.sourceView = sourceView
+            if let bar = glassTabBar, !sourceId.isEmpty {
+                popover.sourceRect = bar.menuAnchorRect(forId: sourceId)
+            } else {
+                popover.sourceRect = CGRect(
+                    x: sourceView.bounds.midX,
+                    y: sourceView.bounds.maxY - 84,
+                    width: 0,
+                    height: 0
+                )
+            }
         }
 
-        presenter.present(sheet, animated: true)
+        presenter.present(alert, animated: true)
     }
 
     private func ensureTabBar(in webView: WKWebView) -> PomoGlassTabBar {
@@ -1216,6 +1313,14 @@ private final class PomoGlassTabBar: UITabBar, UITabBarDelegate {
         }
 
         let controls = tabControlViews()
+        if targetId == menuTabId || targetIndex == tabIds.count - 1 {
+            if let rightmost = controls.max(by: {
+                convert($0.frame, to: self).midX < convert($1.frame, to: self).midX
+            }) {
+                return convert(rightmost.bounds, from: rightmost)
+            }
+        }
+
         if targetIndex < controls.count {
             let control = controls[targetIndex]
             return convert(control.bounds, from: control)
