@@ -358,7 +358,6 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
             self?.notifyListeners("tabSelect", data: ["id": id])
         }
         sheet.modalPresentationStyle = .overFullScreen
-        sheet.modalTransitionStyle = .crossDissolve
 
         let presenter = topViewController(from: root) ?? root
         presenter.present(sheet, animated: true)
@@ -483,6 +482,8 @@ private final class PomoGlassMenuViewController: UIViewController {
 
         super.init(nibName: nil, bundle: nil)
         overrideUserInterfaceStyle = .dark
+        modalPresentationStyle = .overFullScreen
+        transitioningDelegate = self
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -567,17 +568,13 @@ private final class PomoGlassMenuViewController: UIViewController {
         ])
     }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        cardView.transform = CGAffineTransform(translationX: 0, y: cardView.bounds.height + 28)
-        UIView.animate(
-            withDuration: 0.38,
-            delay: 0,
-            usingSpringWithDamping: 0.88,
-            initialSpringVelocity: 0.35,
-            options: [.curveEaseOut, .allowUserInteraction]
-        ) {
-            self.cardView.transform = .identity
+    fileprivate func setMenuPresentedState(_ presented: Bool) {
+        dimButton.alpha = presented ? 1 : 0
+        if presented {
+            cardView.transform = .identity
+        } else {
+            let offset = cardView.bounds.height + view.safeAreaInsets.bottom + 24
+            cardView.transform = CGAffineTransform(translationX: 0, y: offset)
         }
     }
 
@@ -629,6 +626,69 @@ private final class PomoGlassMenuViewController: UIViewController {
 
     @objc private func dismissSelf() {
         dismiss(animated: true)
+    }
+}
+
+extension PomoGlassMenuViewController: UIViewControllerTransitioningDelegate, UIViewControllerAnimatedTransitioning {
+    func animationController(
+        forPresented presented: UIViewController,
+        presenting: UIViewController,
+        source: UIViewController
+    ) -> UIViewControllerAnimatedTransitioning? {
+        self
+    }
+
+    func animationController(forDismissed dismissed: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+        self
+    }
+
+    func transitionDuration(using transitionContext: UIViewControllerContextTransitioning?) -> TimeInterval {
+        let isPresenting = transitionContext?.viewController(forKey: .to) === self
+        return isPresenting ? 0.42 : 0.26
+    }
+
+    func animateTransition(using transitionContext: UIViewControllerContextTransitioning) {
+        let isPresenting = transitionContext.viewController(forKey: .to) === self
+        let container = transitionContext.containerView
+
+        if isPresenting {
+            guard let toView = transitionContext.view(forKey: .to) else {
+                transitionContext.completeTransition(false)
+                return
+            }
+            container.addSubview(toView)
+            toView.frame = container.bounds
+            toView.layoutIfNeeded()
+            setMenuPresentedState(false)
+
+            UIView.animate(
+                withDuration: transitionDuration(using: transitionContext),
+                delay: 0,
+                usingSpringWithDamping: 0.9,
+                initialSpringVelocity: 0.35,
+                options: [.curveEaseOut, .allowUserInteraction]
+            ) {
+                self.setMenuPresentedState(true)
+            } completion: { finished in
+                transitionContext.completeTransition(finished && !transitionContext.transitionWasCancelled)
+            }
+        } else {
+            guard let fromView = transitionContext.view(forKey: .from) else {
+                transitionContext.completeTransition(false)
+                return
+            }
+
+            UIView.animate(
+                withDuration: transitionDuration(using: transitionContext),
+                delay: 0,
+                options: [.curveEaseIn, .allowUserInteraction]
+            ) {
+                self.setMenuPresentedState(false)
+            } completion: { finished in
+                fromView.removeFromSuperview()
+                transitionContext.completeTransition(finished && !transitionContext.transitionWasCancelled)
+            }
+        }
     }
 }
 
