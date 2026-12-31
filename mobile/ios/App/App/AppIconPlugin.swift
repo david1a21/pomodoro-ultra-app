@@ -176,13 +176,13 @@ public class NativeGlassPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["ok": true])
                 return
             }
-            self.menuProxyButton?.isHidden = true
+            self?.menuProxyButton?.isHidden = true
             UIView.animate(withDuration: 0.18, animations: {
                 bar.alpha = 0
             }, completion: { _ in
                 bar.isHidden = true
-                self.menuProxyButton?.removeFromSuperview()
-                self.menuProxyButton = nil
+                self?.menuProxyButton?.removeFromSuperview()
+                self?.menuProxyButton = nil
             })
             call.resolve(["ok": true])
         }
