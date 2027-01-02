@@ -1,3 +1,7 @@
+<p align="center">
+  <b>简体中文</b> · <a href="README.en.md">English</a>
+</p>
+
 <div align="center">
 
 <img src="build_assets/icon-1024.png" width="112" height="112" alt="专注一下 Ultra 图标">
@@ -10,7 +14,7 @@
 网页 / Android / iOS / Windows / macOS 共用同一套前端核心；支持结束即记录、休息前询问、周报分享、白噪音、花园商店、自带 Key 的 AI 同桌、WebDAV 云同步与可选手表心率联动。
 
 [![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Android%20%7C%20iOS%20%7C%20Windows%20%7C%20macOS-ff8a3d)]()
-[![Version](https://img.shields.io/badge/web-2.23.19-2ea44f)]()
+[![Version](https://img.shields.io/badge/web-2.23.31-2ea44f)]()
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Local First](https://img.shields.io/badge/data-local--first-8b5cf6)]()
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)]()
@@ -287,11 +291,27 @@ python3 tools/build_desktop.py
 - 目录型更新源：`version.json` + `app.js` + `app.css`
 - 单文件更新源：HTML 内嵌 base64 编码的 JS/CSS 载荷
 - IndexedDB 持久化、版本比较、更新前备份和启动失败回滚
+- 可在 **我的 → 版本与热更新 → 更新提示语言** 中切换，也支持跟随系统或通过 `localStorage.pomo_lang` 指定，并读取多语言更新说明
+
+`version.json` 的 `notes` 仍可直接写字符串；需要多语言时使用 `localizedNotes`：
+
+```json
+{
+  "version": "2.23.31",
+  "notes": "未匹配语言时的兜底说明",
+  "localizedNotes": {
+    "zh-CN": "中文更新说明",
+    "en-US": "English release notes"
+  }
+}
+```
+
+语言选择顺序为：已保存语言 → 系统语言 → 中文/英文兜底。
 
 发布自己的热更新时：
 
 1. 修改 `web/assets/payload/` 下的资源。
-2. 更新 `web/assets/payload/version.json` 和 `tools/build_single.py` 中的版本号。
+2. 更新 `web/assets/payload/version.json` 中的版本号与更新说明；`tools/build_single.py` 会自动读取该版本。
 3. 执行 `python3 tools/build_single.py`。
 4. 将 `dist/update.html` 部署到自己的静态空间或更新服务。
 5. 在应用更新设置中填写自己的更新源地址。
