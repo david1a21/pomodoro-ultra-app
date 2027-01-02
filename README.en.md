@@ -51,6 +51,7 @@ The same web core runs on Web, Android, iOS, Windows, and macOS. It supports sav
 | 🌱 **A little companionship** | A tomato garden, pet companions, theme shop, white noise, achievements, and a virtual study room make feedback less cold than raw numbers. |
 | 🤖 **AI study buddy with your key** | Supports reviews, plans, weekly reports, and natural-language actions. Generated content is persisted, and your API key can be encrypted on-device before sync. |
 | ☁️ **Your data stays under your control** | Use Jianguoyun/WebDAV or the optional self-hosted account service. Merging is based on stable IDs, timestamps, and field-level rules rather than the author’s server. |
+| 🌐 **Chinese/English UI switching** | Choose System, 简体中文, or English under **Me → Appearance & Extensions → Language**. Navigation, Focus, Stats, Garden, Shop, Settings, and common dialogs share the same preference. |
 | ⌚ **Phone, desktop, and watch extensions** | Capacitor and Electron shells support hot updates, Android native bridges, Xiaomi wearable integration, and heart-rate matching. |
 
 ## 📸 Screenshots
@@ -296,7 +297,7 @@ The updater supports:
 
 ```json
 {
-  "version": "2.23.31",
+  "version": "2.23.33",
   "notes": "Fallback release note",
   "localizedNotes": {
     "zh-CN": "中文更新说明",
@@ -305,7 +306,7 @@ The updater supports:
 }
 ```
 
-You can switch language under **Me → Version & Hot Update → Update language**, or set `localStorage.pomo_lang`. The client otherwise follows the system language and falls back to Chinese, English, or the first available note. Update banners and updater status strings use the same language setting.
+The web/hybrid interface language can be switched under **Me → Appearance & Extensions → Language**, or by setting `localStorage.pomo_lang`. The client otherwise follows the system language and falls back to Chinese or English. Update banners, release notes, and updater status strings use the same preference.
 
 To publish an update:
 
